@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Record Complaint</title>
+
+    <style>
+
+        body{
+
+            font-family: Arial, sans-serif;
+
+            background:#f5f5f5;
+
+            margin:0;
+
+            padding:40px;
+        }
+
+        .container{
+
+            width:95%;
+
+            max-width:1400px;
+
+            margin:40px auto;
+
+            background:white;
+
+            padding:30px;
+
+            border-radius:10px;
+
+            box-shadow:0px 0px 10px rgba(0,0,0,0.2);
+
+            box-sizing:border-box;
+        }
+
+        h1{
+
+            text-align:center;
+        }
+
+        input[type="text"],
+        input[type="file"]{
+
+            width:100%;
+
+            padding:12px;
+
+            margin-top:8px;
+
+            box-sizing:border-box;
+
+            font-size:16px;
+        }
+
+        button{
+
+            padding:10px 18px;
+
+            margin-top:10px;
+
+            cursor:pointer;
+
+            background:black;
+
+            color:white;
+
+            border:none;
+
+            border-radius:5px;
+        }
+
+        .section{
+
+            margin-top:20px;
+        }
+
+        #recordSection{
+
+            display:block;
+        }
+
+        #uploadSection{
+
+            display:none;
+        }
+
+        audio{
+
+            width:100%;
+
+            margin-top:15px;
+        }
+
+        .status{
+
+            margin-top:15px;
+
+            font-weight:bold;
+        }
+
+        .timer{
+
+            font-size:22px;
+
+            margin-top:10px;
+        }
+        .nav-buttons{
+
+            margin:20px 0;
+
+        }
+
+        .btn{
+
+            display:inline-block;
+
+            background:black;
+
+            color:white;
+
+            text-decoration:none;
+
+            padding:12px 20px;
+
+            border-radius:5px;
+
+            margin-right:10px;
+
+            font-size:15px;
+
+            font-weight:bold;
+
+            transition:0.2s;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>
+
+AI Police Complaint Drafting System
+
+</h1>
+
+<hr>
+
+<div class="nav-buttons">
+
+    <a
+        class="btn"
+        href="/"
+    >
+        Dashboard
+    </a>
+
+    <a
+        class="btn"
+        href="/settings"
+    >
+        Location Settings
+    </a>
+
+</div>
+
+<hr>
+
+<form
+action="/process"
+method="POST"
+enctype="multipart/form-data"
+>
+
+<label>
+
+Complainant Name
+
+</label>
+
+<input
+type="text"
+name="complainant_name"
+required
+>
+
+<br><br>
+
+<label>
+
+Phone Number
+
+</label>
+
+<input
+type="text"
+name="phone_number"
+required
+>
+
+<div class="section">
+
+<h3>
+
+Choose Audio Input
+
+</h3>
+
+<label>
+
+<input
+type="radio"
+name="mode"
+value="record"
+checked
+onclick="showRecord()"
+>
+
+Live Recording
+
+</label>
+
+&nbsp;&nbsp;&nbsp;
+
+<label>
+
+<input
+type="radio"
+name="mode"
+value="upload"
+onclick="showUpload()"
+>
+
+Upload Audio
+
+</label>
+
+</div>
+
+<div
+id="recordSection"
+class="section"
+>
+
+<button
+type="button"
+onclick="startRecording()"
+>
+
+🎤 Start Recording
+
+</button>
+
+<button
+type="button"
+onclick="stopRecording()"
+>
+
+⏹ Stop Recording
+
+</button>
+
+<div
+class="status"
+id="status"
+>
+
+Not Recording
+
+</div>
+
+<div
+class="timer"
+id="timer"
+>
+
+00:00
+
+</div>
+
+<audio
+id="player"
+controls
+></audio>
+
+</div>
+
+<div
+id="uploadSection"
+class="section"
+>
+
+<input
+type="file"
+name="audio"
+accept=".wav,.mp3,.m4a,.ogg,.webm,.aac,.flac"
+>
+
+</div>
+
+<input
+    type="file"
+    id="recordedAudio"
+    name="recorded_audio"
+    hidden
+>
+
+<br>
+
+<button
+type="submit"
+>
+
+Generate Complaint
+
+</button>
+
+</form>
+
+</div>
+
+
+<script>
+const form = document.querySelector("form");
+const submitButton = form.querySelector('button[type="submit"]');
+const recordedInput = document.getElementById("recordedAudio");
+
+let mediaRecorder = null;
+let chunks = [];
+let timer = null;
+let seconds = 0;
+let stream = null;
+let recordingReady = false;
+
+function showRecord() {
+    document.getElementById("recordSection").style.display = "block";
+    document.getElementById("uploadSection").style.display = "none";
+    submitButton.disabled = !recordingReady;
+}
+
+function showUpload() {
+    document.getElementById("recordSection").style.display = "none";
+    document.getElementById("uploadSection").style.display = "block";
+    submitButton.disabled = false;
+}
+
+async function startRecording() {
+    if (mediaRecorder && mediaRecorder.state === "recording") return;
+
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true
+            }
+        });
+
+        chunks = [];
+        recordingReady = false;
+        recordedInput.value = "";
+        submitButton.disabled = true;
+
+        let options = {};
+        if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+            options.mimeType = "audio/webm;codecs=opus";
+        }
+
+        mediaRecorder = new MediaRecorder(stream, options);
+
+        mediaRecorder.ondataavailable = (event) => {
+            if (event.data && event.data.size > 0) {
+                chunks.push(event.data);
+            }
+        };
+
+        mediaRecorder.onstop = () => {
+            clearInterval(timer);
+
+            const mimeType = mediaRecorder.mimeType || "audio/webm";
+            const blob = new Blob(chunks, { type: mimeType });
+
+            if (blob.size === 0) {
+                document.getElementById("status").textContent =
+                    "Recording failed: audio is empty.";
+                submitButton.disabled = true;
+                return;
+            }
+
+            document.getElementById("player").src =
+                URL.createObjectURL(blob);
+
+            const extension = mimeType.includes("mp4") ? "mp4" : "webm";
+            const file = new File(
+                [blob],
+                `recorded.${extension}`,
+                { type: mimeType }
+            );
+
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(file);
+            recordedInput.files = dataTransfer.files;
+
+            recordingReady = true;
+            submitButton.disabled = false;
+
+            document.getElementById("status").textContent =
+                `Recording ready (${(blob.size / 1024).toFixed(1)} KB). You can submit now.`;
+
+            console.log("RECORDED AUDIO:", {
+                type: blob.type,
+                size: blob.size,
+                durationSeconds: seconds,
+                filename: file.name
+            });
+
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+        };
+
+        mediaRecorder.start(1000);
+        document.getElementById("status").textContent = "🔴 Recording...";
+        seconds = 0;
+        document.getElementById("timer").textContent = "00:00";
+
+        timer = setInterval(() => {
+            seconds++;
+            const minutes = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            document.getElementById("timer").textContent =
+                String(minutes).padStart(2, "0") + ":" +
+                String(secs).padStart(2, "0");
+        }, 1000);
+
+    } catch (error) {
+        console.error("MICROPHONE ERROR:", error);
+        document.getElementById("status").textContent =
+            "Could not access the microphone. Allow microphone permission and try again.";
+        submitButton.disabled = false;
+    }
+}
+
+function stopRecording() {
+    if (!mediaRecorder || mediaRecorder.state !== "recording") return;
+
+    document.getElementById("status").textContent =
+        "Finishing recording... please wait.";
+
+    // Keep Generate Complaint disabled until onstop attaches the audio file.
+    submitButton.disabled = true;
+    mediaRecorder.stop();
+    clearInterval(timer);
+}
+
+form.addEventListener("submit", (event) => {
+    const mode = form.querySelector('input[name="mode"]:checked').value;
+
+    if (mode === "record" &&
+        (!recordingReady || !recordedInput.files.length)) {
+        event.preventDefault();
+        alert("Please record your complaint and wait until the recording is ready.");
+    }
+});
+</script>
+
+</body>
+
+</html>
